@@ -104,6 +104,73 @@ app.post('/api/payments/webhook', async (req, res) => {
   }
 });
 
+// ---- Hosted checkout ----
+// Only a TEST gateway exists here, and only when PAYMENT_PROVIDER=test AND ALLOW_TEST_GATEWAY=yes.
+// It lets you run the whole online payment flow with no real money. A real gateway needs its own adapter (see README).
+const testGateway = process.env.PAYMENT_PROVIDER === 'test' && process.env.ALLOW_TEST_GATEWAY === 'yes';
+const hmac = (text) => crypto.createHmac('sha256', hookSecret).update(text).digest('hex');
+const sameHex = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const svc = (path, init = {}) => fetch(`${supabaseUrl}/rest/v1/${path}`, {
+  ...init,
+  headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+});
+const findOrder = async (reference) => {
+  const rows = await (await svc(`orders?reference=eq.${encodeURIComponent(String(reference || '').toUpperCase())}&select=reference,total,customer_phone,payments(method,status)`)).json();
+  return Array.isArray(rows) ? rows[0] : null;
+};
+
+app.post('/api/payments/checkout', async (req, res) => {
+  if (!paymentsReady) return res.status(503).json({ message: 'payments_not_configured' });
+  if (!testGateway) return res.status(501).json({ message: 'no_gateway_adapter' });
+  try {
+    const { reference, phone } = req.body || {};
+    const order = await findOrder(reference);
+    if (!order || order.customer_phone !== String(phone || '').replace(/[ ()-]/g, '')) return res.status(404).json({ message: 'order_not_found' });
+    const pay = order.payments && order.payments[0];
+    if (!pay || pay.method !== 'online' || pay.status !== 'pending') return res.status(409).json({ message: 'not_payable' });
+    return res.json({ url: `/pay/test?ref=${order.reference}&sig=${hmac(`${order.reference}|${order.total}`)}` });
+  } catch (error) {
+    console.error('Checkout failed:', error.message);
+    return res.status(502).json({ message: 'database_unavailable' });
+  }
+});
+
+app.get('/pay/test', async (req, res) => {
+  if (!testGateway) return res.status(404).end();
+  const ref = String(req.query.ref || '');
+  try {
+    const order = /^CC-[0-9A-F]{8}$/.test(ref) ? await findOrder(ref) : null;
+    if (!order || !sameHex(String(req.query.sig || ''), hmac(`${order.reference}|${order.total}`))) return res.status(403).send('Invalid payment link');
+    res.type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TEST payment</title>
+<body style="font:16px system-ui;max-width:420px;margin:12vh auto;padding:0 20px">
+<p style="background:#b00020;color:#fff;padding:10px;border-radius:6px;font-weight:600">TEST GATEWAY. No real money is taken. Development only.</p>
+<h1>Pay ${order.total} JOD</h1><p>Order ${order.reference}</p>
+<button id="p" style="padding:12px 18px;font-size:16px">Pay (test)</button> <button id="f" style="padding:12px 18px;font-size:16px">Fail (test)</button>
+<script>
+const q=new URLSearchParams(location.search);
+for(const [id,result] of [['p','paid'],['f','failed']])document.getElementById(id).onclick=async()=>{
+ const r=await fetch('/pay/test/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref:q.get('ref'),sig:q.get('sig'),result})});
+ location.href='/?pay='+(r.ok?result:'failed')+'&ref='+q.get('ref')};
+</script>`);
+  } catch (error) { res.status(502).send('Database unavailable'); }
+});
+
+app.post('/pay/test/complete', async (req, res) => {
+  if (!testGateway) return res.status(404).end();
+  const { ref, sig, result } = req.body || {};
+  try {
+    const order = /^CC-[0-9A-F]{8}$/.test(String(ref)) ? await findOrder(ref) : null;
+    if (!order || !['paid', 'failed'].includes(result) || !sameHex(String(sig || ''), hmac(`${order.reference}|${order.total}`))) return res.status(403).json({ message: 'invalid_link' });
+    // The amount comes from the database, never from the browser. Then the normal signed webhook does the work.
+    const body = JSON.stringify({ order_reference: order.reference, transaction_ref: `test_${crypto.randomBytes(6).toString('hex')}`, status: result, amount: Number(order.total), reason: 'test_declined' });
+    const hook = await fetch(`http://127.0.0.1:${req.socket.localPort}/api/payments/webhook`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-signature': hmac(body) }, body });
+    return res.status(hook.ok ? 200 : 502).json({ ok: hook.ok });
+  } catch (error) {
+    console.error('Test payment failed:', error.message);
+    return res.status(502).json({ message: 'database_unavailable' });
+  }
+});
+
 const publicTables = new Set(['categories', 'products', 'store_settings']);
 app.get('/api/rest/v1/:table', async (req, res) => {
   if (!publicTables.has(req.params.table)) {
