@@ -1,0 +1,51 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Colours are RGB channels so Tailwind can add opacity. Dark mode follows the device, or data-theme. */
+:root {
+  --bg: 248 246 242; --sf: 255 255 255; --sf2: 242 233 220; --tx: 23 23 23; --mu: 95 90 84;
+  --ln: 216 197 174; --cu: 143 84 32; --cb: 209 138 74; --ink: 9 9 9;
+  --font-head: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-body: "Barlow", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: 9 9 9; --sf: 23 23 23; --sf2: 36 36 36; --tx: 242 233 220; --mu: 146 146 146; --ln: 51 51 51; --cu: 209 138 74; }
+}
+:root[data-theme="dark"] { --bg: 9 9 9; --sf: 23 23 23; --sf2: 36 36 36; --tx: 242 233 220; --mu: 146 146 146; --ln: 51 51 51; --cu: 209 138 74; }
+:root[lang="ar"] { --font-head: "Cairo", sans-serif; --font-body: "Cairo", sans-serif; }
+:root[lang="ar"] * { letter-spacing: 0 !important; }
+
+@layer base {
+  html { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 72px); }
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+  body { @apply m-0 bg-bg font-body text-base leading-relaxed text-tx; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  [hidden] { display: none !important; }
+  :focus-visible { @apply outline outline-2 outline-offset-2 outline-cb; }
+  h1, h2, h3 { @apply font-head font-bold; }
+  h2 { @apply mb-4 text-4xl uppercase leading-none; }
+  table { @apply w-full border-collapse; }
+  th, td { @apply whitespace-nowrap border-b border-ln px-3 py-2 text-start; }
+  th { @apply text-sm font-semibold text-mu; }
+  dialog { @apply w-[min(480px,calc(100%-24px))] max-h-[calc(100%-24px)] overflow-auto rounded-xl border border-ln bg-sf p-0 text-tx; }
+  dialog::backdrop { background: rgb(0 0 0 / .6); }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+}
+
+@layer components {
+  .btn { @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-cb bg-cb px-4 py-2.5 font-body font-semibold text-ink no-underline hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45; }
+  .btn-ghost { @apply border-ln bg-transparent text-tx hover:brightness-100 hover:border-cb; }
+  .btn-sm { @apply px-3 py-1 text-sm; }
+  .input { @apply w-full rounded-md border border-ln bg-sf px-3 py-2.5 font-body text-tx placeholder:text-mu; }
+  .field { @apply grid min-w-0 gap-1 font-medium; }
+  .chip { @apply cursor-pointer whitespace-nowrap rounded-full border border-ln bg-transparent px-4 py-1.5 font-medium text-tx aria-pressed:border-cb aria-pressed:bg-cb aria-pressed:text-ink; }
+  .pill { @apply inline-block rounded-full border border-ln px-2.5 py-0.5 text-sm; }
+  .pill-hot { @apply border-cb bg-cb text-ink; }
+  .pill-bad { @apply border-cu text-cu; }
+  .link { @apply cursor-pointer border-0 bg-transparent p-1 font-[inherit] text-cu underline; }
+  .msg { @apply m-0 font-semibold text-cu; }
+  .muted { @apply text-sm text-mu; }
+  .card { @apply flex flex-col overflow-hidden rounded-lg border border-ln bg-sf hover:border-cb; }
+  .skeleton { @apply min-h-[280px] animate-shimmer rounded-lg; background: linear-gradient(90deg, rgb(var(--sf)), rgb(var(--sf2)), rgb(var(--sf))); background-size: 200% 100%; }
+  .wrap { @apply mx-auto max-w-[1120px] px-5; }
+}
