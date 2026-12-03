@@ -3,11 +3,22 @@ services:
     name: coffeecup-storefront-api
     runtime: node
     plan: free
-    buildCommand: npm install
+    # Vite and Tailwind are build tools, so dev dependencies are needed while building.
+    buildCommand: npm install --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_ANON_KEY
+        sync: false
+      # Needed for creating staff accounts from the dashboard and for payments. Server only.
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SITE_URL
+        sync: false
+      # Payments: leave empty until a gateway is connected (see README).
+      - key: PAYMENT_PROVIDER
+        sync: false
+      - key: PAYMENT_WEBHOOK_SECRET
         sync: false
